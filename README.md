@@ -2,11 +2,11 @@
 
 SW2URDF is a Windows add-in that exports SolidWorks parts and assemblies as robot descriptions for ROS. The [rocos-sia fork](https://github.com/rocos-sia/solidworks_urdf_exporter) focuses on joint direction, coordinate frames and mesh alignment in SolidWorks 2025.
 
-**[Download sw2urdfSetup.exe for Windows x64](https://github.com/rocos-sia/solidworks_urdf_exporter/releases/download/1.7.0/sw2urdfSetup.exe)** · [1.7.0 release notes](https://github.com/rocos-sia/solidworks_urdf_exporter/releases/tag/1.7.0) · [Examples](examples/)
+**[Download sw2urdfSetup.exe for Windows x64](https://github.com/rocos-sia/solidworks_urdf_exporter/releases/download/1.7.1/sw2urdfSetup.exe)** · [1.7.1 release notes](https://github.com/rocos-sia/solidworks_urdf_exporter/releases/tag/1.7.1) · [Examples](examples/)
 
 ## Install or upgrade
 
-Version 1.7.0 was tested on **SolidWorks 2025 SP0.0** with the three assembly examples below. Other SolidWorks versions have not been verified for this release. Earlier releases for older versions are available from [upstream](https://github.com/ros/solidworks_urdf_exporter/releases).
+Version 1.7.1 targets **SolidWorks 2025**. All 28 offline tests passed, including URDF and CSV checks for offset pivots. The three live assembly tests below last ran on SolidWorks 2025 SP0.0 with version 1.7.0. Live verification of the new alignment prompt is pending. Earlier releases for older versions are available from [upstream](https://github.com/ros/solidworks_urdf_exporter/releases).
 
 1. Save your work and close SolidWorks. Download the installer from this fork's release page. The installer is unsigned. You can compare its SHA-256 with the value in the release notes using `Get-FileHash .\sw2urdfSetup.exe`.
 2. Run `sw2urdfSetup.exe` with administrator privileges. Keep the default installation folder so the menu icons can be found. The installer uses the same add-in identifier as the upstream version.
@@ -24,7 +24,7 @@ Version 1.7.0 was tested on **SolidWorks 2025 SP0.0** with the three assembly ex
 
 The assembly exporter creates a package with URDF and CSV files in `urdf/`, geometry in `meshes/`, ROS 1 launch files, configuration and an export log. Open the model at zero pose, then move one joint at a time through a small positive displacement. Check the direction against your CAD and controller conventions.
 
-### Align an offset pivot (1.7.1 candidate)
+### Align an offset pivot in 1.7.1
 
 Enable joint kinematics recomputation before preview. If a revolute or continuous joint is more than 0.01 mm off its selected axis, **URDF joint alignment** shows the joint, frame, axis and distance. Confirm **Yes** only if the selected axis is the intended mechanical pivot. **No** stops the export before any proposed corrections are applied. Version 1.7.0 stops on this condition without offering alignment.
 

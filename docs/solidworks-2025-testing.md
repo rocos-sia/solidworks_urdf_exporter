@@ -2,7 +2,7 @@
 
 Choose the reference coordinate system, axis and type in the SolidWorks property manager. The final joint editor keeps the reference selectors read-only because changing frames would also invalidate mesh placement, inertias and downstream transforms.
 
-* Place the origin of a revolute or continuous joint on its reference axis, within 0.01 mm. When recomputing kinematics, a larger offset prompts for confirmation in the 1.7.1 candidate. The sign of a manually selected axis follows the exporter's historical start-minus-end convention.
+* Place the origin of a revolute or continuous joint on its reference axis, within 0.01 mm. When recomputing kinematics, version 1.7.1 prompts for confirmation if the offset exceeds this tolerance. The sign of a manually selected axis follows the exporter's historical start-minus-end convention.
 * Use **Reverse axis** in the joint editor to change the positive direction. This updates hard and soft limits, calibration and mimic relationships. The setting is saved in the model configuration. Verify the resulting limits against the mechanical zero and controller conventions. A CSV with explicit kinematics contains the resulting signed vector.
 * If automatic detection reports ambiguous motion, choose the joint type and both references explicitly. Set fixed joints to **fixed**. A zero relative pose is valid.
 * After upgrading from an older exporter, recompute kinematics and regenerate STL files together. Reusing old CSV poses or meshes can retain the old frame errors.
@@ -25,7 +25,7 @@ $bin = 'SW2URDF\bin\x64\Debug'
 vstest.console.exe "$bin\SW2URDF.dll" /Platform:x64 "/TestAdapterPath:$bin" '/TestCaseFilter:FullyQualifiedName~TestKinematics' /InIsolation
 ```
 
-The build above skips add-in registration. The offline suite exercises rotations, binary STL localization, reference axes, state restoration, configuration persistence, direction reversal and validation.
+The build above skips add-in registration. The offline suite exercises rotations, binary STL localization, reference axes, state restoration, configuration persistence, direction reversal and validation. It also checks off-axis pivot correction, cancellation, consecutive joint corrections and URDF/CSV output.
 
 For integration tests, start SolidWorks with no documents open. Leave the session idle until the tests finish. Run only the named suite below. Some older tests in this project close all documents.
 
