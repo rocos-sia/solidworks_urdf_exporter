@@ -147,13 +147,46 @@ namespace SW2URDF.URDFExport
         // Beginning method for exporting the full package
         public void ExportRobot(bool exportSTL = true, MeshExportFormat meshFormat = MeshExportFormat.STL)
         {
-            //Setting up the progress bar
+            ValidateKinematics(URDFRobot.BaseLink);
             logger.Info("Beginning the export process");
             int progressBarBound = CommonSwOperations.GetCount(URDFRobot.BaseLink);
             iSwApp.GetUserProgressBar(out progressBar);
             progressBar.Start(0, progressBarBound, "Creating package directories");
 
-            //Creating package directories
+            try
+            {
+                WritePackage(exportSTL, meshFormat);
+            }
+            finally
+            {
+                progressBar.End();
+            }
+        }
+
+        internal static void ValidateKinematics(Link parent)
+        {
+            foreach (Link child in parent.Children)
+            {
+                var joint = child.Joint;
+                if (!Joint.AvailableTypes.Contains(joint.Type) || string.IsNullOrWhiteSpace(joint.Name))
+                    throw new InvalidOperationException("Invalid joint name or type for link " + child.Name);
+                if (joint.RequiresAxis)
+                    joint.Axis.SetXYZ(Axis.Normalize(joint.Axis.GetXYZ(), joint.Name));
+                foreach (var triplet in new[] { joint.Origin.GetXYZ(), joint.Origin.GetRPY() })
+                {
+                    if (triplet.Length != 3 || Array.Exists(triplet, x => double.IsNaN(x) || double.IsInfinity(x)))
+                        throw new InvalidOperationException("Invalid joint origin for " + joint.Name);
+                }
+                if ((joint.Type == "revolute" || joint.Type == "prismatic") &&
+                    (!joint.AreRequiredFieldsSatisfied() || !(joint.Limit.Lower <= joint.Limit.Upper) ||
+                     double.IsInfinity(joint.Limit.Lower) || double.IsInfinity(joint.Limit.Upper)))
+                    throw new InvalidOperationException("Missing or invalid joint limits for " + joint.Name);
+                ValidateKinematics(child);
+            }
+        }
+
+        private void WritePackage(bool exportSTL, MeshExportFormat meshFormat)
+        {
             logger.Info("Creating package directories with name " + PackageName + " and save path " + SavePath);
             URDFPackage package = new URDFPackage(PackageName, SavePath);
             package.CreateDirectories();
@@ -187,46 +220,20 @@ namespace SW2URDF.URDFExport
 
             gazebo.WriteFile(package.WindowsLaunchDirectory);
 
-            //Customizing STL preferences to how I want them
-            logger.Info("Saving existing STL preferences");
-            SaveUserPreferences();
-
-            logger.Info("Modifying STL preferences");
-            SetSTLExportPreferences();
-
-            //Saving part as STL mesh
-            AssemblyDoc assyDoc = (AssemblyDoc)ActiveSWModel;
-            List<string> hiddenComponents = CommonSwOperations.FindHiddenComponents(assyDoc.GetComponents(false));
-            logger.Info("Found " + hiddenComponents.Count + " hidden components " + String.Join(", ", hiddenComponents));
-            logger.Info("Hiding all components");
-            ActiveSWModel.Extension.SelectAll();
-            ActiveSWModel.HideComponent2();
-
-            bool success = false;
-            try
+            using (var changes = new TemporaryAssemblyChanges())
             {
-                logger.Info("Beginning individual files export");
+                if (exportSTL)
+                {
+                    SaveUserPreferences();
+                    changes.OnRestore(ResetUserPreferences);
+                    SetSTLExportPreferences();
+                    var assembly = (AssemblyDoc)ActiveSWModel;
+                    var hidden = CommonSwOperations.FindHiddenComponents(assembly.GetComponents(false));
+                    changes.OnRestore(() => CommonSwOperations.ShowAllComponents(ActiveSWModel, hidden));
+                    ActiveSWModel.Extension.SelectAll();
+                    ActiveSWModel.HideComponent2();
+                }
                 ExportFiles(URDFRobot.BaseLink, package, 0, exportSTL, meshFormat);
-                success = true;
-            }
-            catch (Exception e)
-            {
-                logger.Error("An exception was thrown attempting to export the URDF", e);
-            }
-            finally
-            {
-                logger.Info("Showing all components except previously hidden components");
-                CommonSwOperations.ShowAllComponents(ActiveSWModel, hiddenComponents);
-
-                logger.Info("Resetting STL preferences");
-                ResetUserPreferences();
-            }
-
-            if (!success)
-            {
-                MessageBox.Show("Exporting the URDF failed unexpectedly. Email your maintainer " +
-                    "with the log file found at " + Logger.GetFileName());
-                return;
             }
 
             logger.Info("Writing URDF file to " + windowsURDFFileName);
@@ -237,10 +244,6 @@ namespace SW2URDF.URDFExport
 
             logger.Info("Copying log file");
             CopyLogFile(package);
-
-            logger.Info("Resetting STL preferences");
-            ResetUserPreferences();
-            progressBar.End();
         }
 
         public List<string> GetJointNames()
@@ -613,8 +616,9 @@ namespace SW2URDF.URDFExport
         //If the user selected something specific for a particular link, that is handled here.
         private void SetLinkSpecificSTLPreferences(string CoordinateSystemName, bool qualityFine, ModelDoc2 doc)
         {
-            doc.Extension.SetUserPreferenceString((int)swUserPreferenceStringValue_e.swFileSaveAsCoordinateSystem,
-                (int)swUserPreferenceOption_e.swDetailingNoOptionSpecified, CoordinateSystemName);
+            if (!doc.Extension.SetUserPreferenceString(FramePreference, FrameOption, CoordinateSystemName) &&
+                (doc.Extension.GetUserPreferenceString(FramePreference, FrameOption) ?? "") != CoordinateSystemName)
+                throw new InvalidOperationException("Cannot set export frame " + CoordinateSystemName);
             if (qualityFine)
             {
                 iSwApp.SetUserPreferenceIntegerValue((int)swUserPreferenceIntegerValue_e.swSTLQuality, (int)swSTLQuality_e.swSTLQuality_Fine);

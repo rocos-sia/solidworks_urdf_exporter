@@ -120,6 +120,10 @@ namespace SW2URDF.URDFExport.CSV
             HashSet<string> keys1 = new HashSet<string>(ContextToColumns.Dictionary.Keys.Cast<string>());
             HashSet<string> keys2 = new HashSet<string>(dictionary.Keys.Cast<string>());
 
+            // Each row describes the child link. Its name is already written as Link Name.
+            if (Equals(dictionary["Link.name"], dictionary["Link.Joint.ChildLink.link"]) ||
+                string.IsNullOrEmpty(dictionary["Link.Joint.name"] as string))
+                keys2.Remove("Link.Joint.ChildLink.link");
             StringBuilder missingColumns = new StringBuilder();
             foreach (string missing in keys2.Except(keys1))
             {

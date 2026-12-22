@@ -335,9 +335,16 @@ namespace SW2URDF.UI
                 {
                     meshFormat = MeshExportFormat.STL;
                 }
-                Exporter.ExportRobot(exportSTL, meshFormat);
-
-                Close();
+                try
+                {
+                    Exporter.ExportRobot(exportSTL, meshFormat);
+                    Close();
+                }
+                catch (Exception exception)
+                {
+                    logger.Error("Export failed", exception);
+                    MessageBox.Show(exception.Message, "URDF export");
+                }
             }
         }
 

@@ -44,6 +44,12 @@ namespace SW2URDF.Utilities
             patternLayout.ActivateOptions();
 
             string homeDir = Environment.ExpandEnvironmentVariables("%HOMEDRIVE%%HOMEPATH%");
+            // Test hosts must never rotate the user's SolidWorks export history.
+            using (var host = System.Diagnostics.Process.GetCurrentProcess())
+            {
+                if (!string.Equals(host.ProcessName, "SLDWORKS", StringComparison.OrdinalIgnoreCase))
+                    homeDir = Path.Combine(Path.GetTempPath(), "SW2URDF", host.Id.ToString());
+            }
             RollingFileAppender roller = new RollingFileAppender
             {
                 AppendToFile = false,

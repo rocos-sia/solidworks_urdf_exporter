@@ -370,7 +370,9 @@
     <Compile Include="URDFExport\ExportPropertyManagerExtension.cs" />
     <Compile Include="Utilities\MathOPS.cs" />
     <Compile Include="Utilities\BinaryStl.cs" />
+    <Compile Include="URDFExport\TemporaryAssemblyChanges.cs" />
     <Compile Include="Test\TestKinematics.cs" />
+    <Compile Include="Test\TestSolidWorksFrames.cs" />
     <Compile Include="SW\EventHandling.cs" />
     <Compile Include="UI\PartExportForm.cs">
       <SubType>Form</SubType>

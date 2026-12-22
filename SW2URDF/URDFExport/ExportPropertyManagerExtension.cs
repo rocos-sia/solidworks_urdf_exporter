@@ -87,6 +87,12 @@ namespace SW2URDF.URDFExport
                 }
                 i++;
             }
+            // Keep stale names visible until explicitly replaced. Never silently select automatic.
+            if (!string.IsNullOrWhiteSpace(item) && itemtext != item)
+            {
+                box.AddItems(item);
+                box.CurrentSelection = (short)(i - 1);
+            }
         }
 
         // Adds an asterix to the node text if it is incomplete (not currently used)
@@ -222,7 +228,7 @@ namespace SW2URDF.URDFExport
                     "        without components. Either select an origin or at least one component.\r\n";
             }
 
-            if (node.Link.SWComponents.Count == 0 && node.Link.Joint.AxisName == "Automatically Generate")
+            if (node.Link.SWComponents.Count == 0 && node.Link.Joint.Type != "fixed" && node.Link.Joint.AxisName == "Automatically Generate")
             {
                 node.IsIncomplete = true;
                 node.WhyIncomplete +=
@@ -230,7 +236,7 @@ namespace SW2URDF.URDFExport
                     "        without components. Either select an axis or at least one component.";
             }
 
-            if (node.Link.SWComponents.Count == 0 && node.Link.Joint.Type == "Automatically Generate")
+            if (node.Link.SWComponents.Count == 0 && node.Link.Joint.Type == "Automatically Detect")
             {
                 node.IsIncomplete = true;
                 node.WhyIncomplete +=

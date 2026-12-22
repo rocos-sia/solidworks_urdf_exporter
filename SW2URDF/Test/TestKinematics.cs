@@ -172,5 +172,69 @@ namespace SW2URDF.Test
             Assert.Throws<InvalidOperationException>(() =>
                 ExportHelper.ReferenceDirection(new double[6], frame, null, "shaft"));
         }
+        [Fact]
+        public void InstancePathsKeepNestedNamesDistinct()
+        {
+            var a = ExportHelper.GetComponentRefGeoNames("shaft <arm-1/wrist-1>");
+            var b = ExportHelper.GetComponentRefGeoNames("shaft <arm-2/wrist-1>");
+            Assert.Equal("shaft", a["geo"]);
+            Assert.Equal("arm-1/wrist-1", a["component"]);
+            Assert.NotEqual(a["component"], b["component"]);
+            Assert.Equal("", ExportHelper.GetComponentRefGeoNames("shaft")["component"]);
+        }
+
+        [Fact]
+        public void RejectAmbiguousOrFailedMotionWithoutOverwritingManualTypes()
+        {
+            Assert.Null(ExportHelper.SingleMotion(2, 0, 0, 0, 0));
+            Assert.Null(ExportHelper.SingleMotion(0, 1, 1, 0, 0));
+            Assert.Null(ExportHelper.SingleMotion(0, 1, 0, 1, 0));
+            Assert.Equal("continuous", ExportHelper.SingleMotion(0, 1, 0, 0, 0));
+            Assert.Equal("prismatic", ExportHelper.SingleMotion(0, 0, 0, 1, 0));
+            Assert.Equal("revolute", ExportHelper.ResolveJointType("revolute", "continuous"));
+            Assert.Throws<InvalidOperationException>(() => ExportHelper.ResolveJointType("prismatic", "continuous"));
+        }
+
+        [Fact]
+        public void RestoreInReverseOrderEvenWhenMateRestoreFails()
+        {
+            string order = "";
+            Assert.Throws<AggregateException>(() =>
+            {
+                using (var state = new TemporaryAssemblyChanges())
+                {
+                    state.OnRestore(() => order += "parent");
+                    state.OnRestore(() => throw new InvalidOperationException());
+                    state.OnRestore(() => order += "mate");
+                }
+            });
+            Assert.Equal("mateparent", order);
+        }
+
+        [Fact]
+        public void ValidateEveryJointBeforeWritingFiles()
+        {
+            var root = new Link();
+            var fixedLink = new Link(root);
+            root.Children.Add(fixedLink);
+            fixedLink.Joint.Name = "fixture";
+            fixedLink.Joint.Type = "fixed";
+            var child = new Link(fixedLink);
+            fixedLink.Children.Add(child);
+            child.Joint.Name = "tool";
+            child.Joint.Type = "continuous";
+            Assert.Throws<InvalidOperationException>(() => ExportHelper.ValidateKinematics(root));
+            child.Joint.Axis.X = -2;
+            ExportHelper.ValidateKinematics(root);
+            Assert.Equal(-1, child.Joint.Axis.X);
+            child.Joint.Origin.Pitch = double.NaN;
+            Assert.Throws<InvalidOperationException>(() => ExportHelper.ValidateKinematics(root));
+            child.Joint.Origin.Pitch = 0;
+            child.Joint.Type = "revolute";
+            child.Joint.Limit.Lower = 1;
+            child.Joint.Limit.Upper = -1;
+            child.Joint.Limit.Effort = child.Joint.Limit.Velocity = 1;
+            Assert.Throws<InvalidOperationException>(() => ExportHelper.ValidateKinematics(root));
+        }
     }
 }

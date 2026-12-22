@@ -200,12 +200,13 @@ namespace SW2URDF.Test
         }
 
         [Theory]
-        [InlineData("3_DOF_ARM", new double[] { 0, 0, 1 }, "global_origin", new double[] { 0, 0, 1 })]
+        [InlineData("3_DOF_ARM", new double[] { 0, 0, 1 }, "Origin_global", new double[] { 0, -1, 0 })]
         public void TestLocalizeAxis(string modelName, double[] axis, string coordSys, double[] expected)
         {
             OpenSWDocument(modelName);
             ExportHelper helper = new ExportHelper(SwApp);
-            Assert.Equal(expected, helper.LocalizeAxis(axis, coordSys));
+            double[] actual = helper.LocalizeAxis(axis, coordSys);
+            for (int i = 0; i < 3; i++) Assert.Equal(expected[i], actual[i], 10);
             Assert.True(SwApp.CloseAllDocuments(true));
         }
 
