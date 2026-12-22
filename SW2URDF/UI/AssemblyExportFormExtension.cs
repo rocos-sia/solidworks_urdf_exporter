@@ -99,7 +99,7 @@ namespace SW2URDF.UI
                 joint.Parent.FillBoxes(labelParent);
                 joint.Child.FillBoxes(labelChild);
 
-                //G5: Maximum decimal places to use (not counting exponential notation) is 5
+                // Preserve precision when the user visits a joint without editing it.
 
                 joint.Origin.FillBoxes(textBoxJointX,
                                        textBoxJointY,
@@ -107,11 +107,11 @@ namespace SW2URDF.UI
                                        textBoxJointRoll,
                                        textBoxJointPitch,
                                        textBoxJointYaw,
-                                       "G5");
+                                       "G17");
 
                 if (joint.Type != "fixed")
                 {
-                    joint.Axis.FillBoxes(textBoxAxisX, textBoxAxisY, textBoxAxisZ, "G5");
+                    joint.Axis.FillBoxes(textBoxAxisX, textBoxAxisY, textBoxAxisZ, "G17");
                 }
 
                 if (joint.Limit != null && joint.Type != "fixed")
@@ -120,21 +120,21 @@ namespace SW2URDF.UI
                                           textBoxLimitUpper,
                                           textBoxLimitEffort,
                                           textBoxLimitVelocity,
-                                          "G5");
+                                          "G17");
                 }
 
                 if (joint.Calibration != null)
                 {
                     joint.Calibration.FillBoxes(textBoxCalibrationRising,
                                                 textBoxCalibrationFalling,
-                                                "G5");
+                                                "G17");
                 }
 
                 if (joint.Dynamics != null)
                 {
                     joint.Dynamics.FillBoxes(textBoxDamping,
                                              textBoxFriction,
-                                             "G5");
+                                             "G17");
                 }
 
                 if (joint.Safety != null)
@@ -143,7 +143,7 @@ namespace SW2URDF.UI
                                            textBoxSoftUpper,
                                            textBoxKPosition,
                                            textBoxKVelocity,
-                                           "G5");
+                                           "G17");
                 }
             }
 
@@ -281,9 +281,6 @@ namespace SW2URDF.UI
 
             Joint.Parent.Update(labelParent);
             Joint.Child.Update(labelChild);
-
-            Joint.CoordinateSystemName = comboBoxOrigin.Text;
-            Joint.AxisName = comboBoxAxis.Text;
 
             Joint.Origin.Update(textBoxJointX,
                                 textBoxJointY,

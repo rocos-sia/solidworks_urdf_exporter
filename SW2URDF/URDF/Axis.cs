@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Runtime.Serialization;
@@ -19,12 +20,39 @@ namespace SW2URDF.URDF
 
         public double[] GetXYZ()
         {
-            return (double[])XYZ.Clone();
+            return XYZ == null ? new double[3] : (double[])XYZ.Clone();
         }
 
         public void SetXYZ(double[] xyz)
         {
             XYZ = (double[])xyz.Clone();
+        }
+
+        internal static bool TryNormalize(double[] vector, out double[] unit)
+        {
+            unit = null;
+            if (vector == null || vector.Length != 3) return false;
+            double length = Math.Sqrt(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]);
+            if (!(length > 1e-12) || double.IsInfinity(length)) return false;
+            unit = Array.ConvertAll(vector, value => value / length);
+            return true;
+        }
+
+        internal static double[] Normalize(double[] vector, string name)
+        {
+            if (!TryNormalize(vector, out var unit))
+                throw new InvalidOperationException($"Invalid axis for {name}. Select a finite nonzero direction.");
+            return unit;
+        }
+
+        internal bool IsValid => TryNormalize(XYZ, out _);
+
+        public override bool ElementContainsData() => IsValid;
+
+        public override void WriteURDF(System.Xml.XmlWriter writer)
+        {
+            XYZ = Normalize(XYZ, "URDF");
+            base.WriteURDF(writer);
         }
 
         public double X
@@ -65,7 +93,18 @@ namespace SW2URDF.URDF
 
         public void Update(TextBox boxX, TextBox boxY, TextBox boxZ)
         {
-            XYZAttribute.SetDoubleArrayFromStringArray(new string[] { boxX.Text, boxY.Text, boxZ.Text });
+            var fields = new[] { boxX, boxY, boxZ };
+            double[] values = new double[3];
+            for (int i = 0; i < values.Length; i++)
+            {
+                if (!double.TryParse(fields[i].Text, System.Globalization.NumberStyles.Float,
+                    URDFAttribute.URDFNumberFormat, out values[i]))
+                {
+                    XYZ = new double[3];
+                    return;
+                }
+            }
+            XYZ = values;
         }
 
         /// <summary>

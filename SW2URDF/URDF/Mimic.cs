@@ -76,6 +76,13 @@ namespace SW2URDF.URDF
             OffsetAttribute.SetDoubleValueFromString(offsetText);
         }
 
+        internal void ReverseDirection(bool targetChanged)
+        {
+            if (string.IsNullOrWhiteSpace(JointName)) return;
+            Multiplier = -((double?)MultiplierAttribute.Value ?? 1.0);
+            if (!targetChanged) OffsetAttribute.Value = -(double?)OffsetAttribute.Value;
+        }
+
         public void Clear()
         {
             JointNameAttribute.Value = null;

@@ -31,6 +31,13 @@ namespace SW2URDF.URDF
             Value = initialValue;
         }
 
+        internal static void ReverseBounds(URDFAttribute lower, URDFAttribute upper)
+        {
+            double? oldLower = (double?)lower.Value;
+            lower.Value = -(double?)upper.Value;
+            upper.Value = -oldLower;
+        }
+
         public void WriteURDF(XmlWriter writer)
         {
             string valueString = "";

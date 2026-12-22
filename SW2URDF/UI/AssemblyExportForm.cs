@@ -57,6 +57,14 @@ namespace SW2URDF.UI
             AppDomain.CurrentDomain.UnhandledException +=
                 new UnhandledExceptionEventHandler(UnhandledException);
             InitializeComponent();
+            // Changing either frame here would invalidate the already computed child transforms.
+            comboBoxOrigin.Enabled = false;
+            comboBoxAxis.Enabled = false;
+            var reverse = new Button { Text = "Reverse axis", AutoSize = true };
+            reverse.Location = new Point(textBoxAxisX.Left - 12, textBoxAxisZ.Bottom + 4);
+            reverse.Click += ReverseAxisClick;
+            Controls.Add(reverse);
+            panelLinkProperties.BringToFront();
             swApp = SwApp;
             BaseNode = node;
             ActiveSWModel = swApp.ActiveDoc;
@@ -151,7 +159,7 @@ namespace SW2URDF.UI
             {
                 SaveJointDataFromPropertyBoxes(previouslySelectedNode.Link.Joint);
             }
-            previouslySelectedNode = null; // Need to clear this for the link properties page
+
 
             string errors = CheckJointsForErrors();
             if (!string.IsNullOrWhiteSpace(errors))
@@ -162,6 +170,7 @@ namespace SW2URDF.UI
                 return;
             }
 
+            previouslySelectedNode = null;
             while (treeViewJointTree.Nodes.Count > 0)
             {
                 LinkNode node = (LinkNode)treeViewJointTree.Nodes[0];
@@ -187,7 +196,11 @@ namespace SW2URDF.UI
 
         private StringBuilder CheckJointsForErrors(LinkNode node, StringBuilder builder)
         {
-            if (!node.Link.Joint.AreRequiredFieldsSatisfied())
+            if (node.Link.Joint.RequiresAxis && !node.Link.Joint.Axis.IsValid)
+            {
+                builder.AppendLine(node.Link.Joint.Name + " (axis must be finite and nonzero)");
+            }
+            else if (!node.Link.Joint.AreRequiredFieldsSatisfied())
             {
                 builder.Append(node.Link.Joint.Name).Append("\r\n");
             }
@@ -205,6 +218,7 @@ namespace SW2URDF.UI
             {
                 SaveJointDataFromPropertyBoxes(previouslySelectedNode.Link.Joint);
             }
+            previouslySelectedNode = null;
             while (treeViewJointTree.Nodes.Count > 0)
             {
                 LinkNode node = (LinkNode)treeViewJointTree.Nodes[0];
@@ -447,20 +461,27 @@ namespace SW2URDF.UI
             previouslySelectedNode = node;
         }
 
-        private void ComboBoxAxisSelectedIndexChanged(object sender, EventArgs e)
+        private static IEnumerable<Joint> EnumerateJoints(TreeNodeCollection nodes)
         {
-            if (!AutoUpdatingForm)
+            foreach (LinkNode node in nodes)
             {
-                if (!(String.IsNullOrWhiteSpace(comboBoxOrigin.Text) ||
-                    String.IsNullOrWhiteSpace(comboBoxAxis.Text)))
-                {
-                    double[] Axis = Exporter.EstimateAxis(comboBoxAxis.Text);
-                    Axis = Exporter.LocalizeAxis(Axis, comboBoxOrigin.Text);
-                    textBoxAxisX.Text = Axis[0].ToString("G5");
-                    textBoxAxisY.Text = Axis[1].ToString("G5");
-                    textBoxAxisZ.Text = Axis[2].ToString("G5");
-                }
+                yield return node.Link.Joint;
+                foreach (Joint joint in EnumerateJoints(node.Nodes)) yield return joint;
             }
+        }
+
+        private void ReverseAxisClick(object sender, EventArgs e)
+        {
+            if (previouslySelectedNode == null) return;
+            var joint = previouslySelectedNode.Link.Joint;
+            SaveJointDataFromPropertyBoxes(joint);
+            if (!joint.RequiresAxis || !joint.Axis.IsValid)
+            {
+                MessageBox.Show("Select a moving joint with a valid axis first.");
+                return;
+            }
+            joint.ReverseDirection(EnumerateJoints(treeViewJointTree.Nodes));
+            FillJointPropertyBoxes(joint);
         }
 
         #endregion Joint Properties Controls Handlers

@@ -43,6 +43,8 @@ namespace SW2URDF.URDF
             set => KVelocityAttribute.Value = value;
         }
 
+        internal void ReverseDirection() => URDFAttribute.ReverseBounds(SoftLowerAttribute, SoftUpperAttribute);
+
         public SafetyController() : base("safety_controller", false)
         {
             SoftUpperAttribute = new URDFAttribute("soft_upper_limit", false, null);

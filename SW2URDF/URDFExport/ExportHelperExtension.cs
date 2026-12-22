@@ -458,6 +458,7 @@ namespace SW2URDF.URDFExport
                 CreateRefOrigin(child.Joint);
             }
 
+            double[] inferredAxis = null;
             if (axisName == "Automatically Generate")
             {
                 child.Joint.AxisName = "Axis_" + child.Joint.Name;
@@ -472,11 +473,23 @@ namespace SW2URDF.URDFExport
                 }
                 if (child.Joint.Type != "fixed")
                 {
+                    inferredAxis = Axis.Normalize(child.Joint.Axis.GetXYZ(), child.Joint.Name);
                     CreateRefAxis(child.Joint);
                 }
             }
 
             EstimateGlobalJointFromRefGeometry(child);
+            if (inferredAxis != null)
+            {
+                // A reference line may come back with its endpoints exchanged by CAD.
+                var actual = child.Joint.Axis.GetXYZ();
+                double dot = inferredAxis.Zip(actual, (a, b) => a * b).Sum();
+                if (Math.Abs(dot) < 1 - 1e-7)
+                    throw new InvalidOperationException("Generated axis disagrees with motion for " + child.Joint.Name);
+                if (dot < 0) child.Joint.AxisReversed = !child.Joint.AxisReversed;
+            }
+            if (child.Joint.RequiresAxis && child.Joint.AxisReversed)
+                child.Joint.Axis.SetXYZ(Array.ConvertAll(child.Joint.Axis.GetXYZ(), value => -value));
 
             coordSysName = parent.Joint.CoordinateSystemName;
 
@@ -594,7 +607,7 @@ namespace SW2URDF.URDFExport
         private void CreateRefAxis(Joint Joint)
         {
             //Adds sketch segment
-            SketchSegment rotaxis = AddSketchGeometry(Joint.Axis, Joint.Origin, Joint.CoordinateSystemName);
+            SketchSegment rotaxis = AddSketchGeometry(Joint.Axis, Joint.Origin);
             if (rotaxis != null)
             {
                 //Use special method to create the axis
@@ -624,7 +637,8 @@ namespace SW2URDF.URDFExport
                 ParentJointGlobalTransform.Inverse() * ChildJointGlobalTransform;
             
             //Localize the axis to the Link's coordinate system.
-            Joint.Axis.SetXYZ(LocalizeAxis(Joint.Axis.GetXYZ(), Joint.CoordinateSystemName));
+            if (Joint.RequiresAxis)
+                Joint.Axis.SetXYZ(LocalizeAxis(Joint.Axis.GetXYZ(), coordsysTransform));
 
             // Get the array values and threshold them so small values are set to 0.
             Joint.Origin.SetXYZ(MathOps.GetXYZ(ChildJointOrigin));
@@ -742,7 +756,7 @@ namespace SW2URDF.URDFExport
         }
 
         //Inserts a sketch segment for use when creating a Reference Axis
-        private SketchSegment AddSketchGeometry(Axis axis, Origin origin, string coordSysName)
+        private SketchSegment AddSketchGeometry(Axis axis, Origin origin)
         {
             if (ActiveSWModel.SketchManager.ActiveSketch == null)
             {
@@ -751,17 +765,14 @@ namespace SW2URDF.URDFExport
                 ActiveSWModel.SketchManager.Insert3DSketch(true);
             }
 
-            bool flip = CheckReverseAxis(axis, coordSysName);
-            double sign = (flip) ? -1.0 : 1.0;
-
             //Insert sketch segment 0.1m long centered on the origin.
             SketchSegment rotAxis = ActiveSWModel.SketchManager.CreateLine(
-                origin.X + sign * 0.05 * axis.X,
-                origin.Y + sign * 0.05 * axis.Y,
-                origin.Z + sign * 0.05 * axis.Z,
-                origin.X - sign * 0.05 * axis.X,
-                origin.Y - sign * 0.05 * axis.Y,
-                origin.Z - sign * 0.05 * axis.Z);
+                origin.X + 0.05 * axis.X,
+                origin.Y + 0.05 * axis.Y,
+                origin.Z + 0.05 * axis.Z,
+                origin.X - 0.05 * axis.X,
+                origin.Y - 0.05 * axis.Y,
+                origin.Z - 0.05 * axis.Z);
             if (rotAxis == null)
             {
                 return null;
@@ -775,33 +786,6 @@ namespace SW2URDF.URDFExport
                 ActiveSWModel.SketchManager.Insert3DSketch(true);
             }
             return rotAxis;
-        }
-
-        // Checks if an axis to be created should be flipped, so as to favor positive directions of rotation
-        // This prefers that the first non-zero value be positive
-        private bool CheckReverseAxis(Axis axis, string coordSysName)
-        {
-            //axis is a double[] {x, y, z}
-            double[] transformedAxis = LocalizeAxis(axis.GetXYZ(), coordSysName);
-
-            // If x is negative, flip
-            if (transformedAxis[0] < 0)
-            {
-                return true;
-            }
-            // Else if x is 0 and y is negative, flip
-            else if (Math.Abs(transformedAxis[0]) < 0.00001 && transformedAxis[1] < 0)
-            {
-                return true;
-            }
-            // Else if x and y are 0 and z is negative, flip
-            else if (Math.Abs(transformedAxis[0]) < 0.00001 &&
-                     Math.Abs(transformedAxis[1]) < 0.00001 &&
-                     transformedAxis[2] < 0)
-            {
-                return true;
-            }
-            return false;
         }
 
         //Calculates the free degree of freedom (if exists), and then determines the location of the joint,
@@ -874,7 +858,7 @@ namespace SW2URDF.URDFExport
                     if (R1Status == 1)
                     {
                         child.Joint.Type = "continuous";
-                        child.Joint.Axis.SetXYZ(RDir1.ArrayData);
+                        child.Joint.Axis.SetXYZ(Axis.Normalize(RDir1.ArrayData, child.Joint.Name));
                         child.Joint.Origin.SetXYZ(RPoint1.ArrayData);
                         child.Joint.Origin.SetRPY(MathOps.GetRPY(child.SWMainComponent.Transform2));
                         MoveOrigin(parent, child);
@@ -882,7 +866,7 @@ namespace SW2URDF.URDFExport
                     else if (L1Status == 1)
                     {
                         child.Joint.Type = "prismatic";
-                        child.Joint.Axis.SetXYZ(LDir1.ArrayData);
+                        child.Joint.Axis.SetXYZ(Axis.Normalize(LDir1.ArrayData, child.Joint.Name));
                         child.Joint.Origin.SetXYZ(MathOps.GetXYZ(child.SWMainComponent.Transform2));
                         child.Joint.Origin.SetRPY(MathOps.GetRPY(child.SWMainComponent.Transform2));
                         MoveOrigin(parent, child);
@@ -916,9 +900,11 @@ namespace SW2URDF.URDFExport
             }
             child.Joint.Origin.SetXYZ(MathOps.GetXYZ(GlobalCoordsysTransform));
             child.Joint.Origin.SetRPY(MathOps.GetRPY(GlobalCoordsysTransform));
-            if (child.Joint.Type != "fixed")
+            if (child.Joint.RequiresAxis)
             {
-                EstimateAxis(child.Joint);
+                var joint = child.Joint;
+                joint.Axis.SetXYZ(GetRefAxis(joint.AxisName,
+                    joint.Type == "revolute" || joint.Type == "continuous" ? joint.Origin.GetXYZ() : null));
             }
         }
 
@@ -999,22 +985,9 @@ namespace SW2URDF.URDFExport
                     nonLocalizedChild.Joint.Axis.GetXYZ(), idealOrigin));
         }
 
-        // Calculates the axis from a Reference Axis in the model
-        private void EstimateAxis(Joint Joint)
-        {
-            Joint.Axis.SetXYZ(EstimateAxis(Joint.AxisName));
-        }
+        public double[] EstimateAxis(string axisName) => GetRefAxis(axisName, null);
 
-        //This doesn't seem to get the right values for the estimatedAxis. Check the actual values
-        public double[] EstimateAxis(string axisName)
-        {
-            //Select the axis
-            ActiveSWModel.ClearSelection2(true);
-
-            return GetRefAxis(axisName);
-        }
-
-        private double[] GetRefAxis(string axisStr)
+        private double[] GetRefAxis(string axisStr, double[] origin)
         {
             ModelDoc2 ComponentModel = ActiveSWModel;
             string axisName = axisStr;
@@ -1042,76 +1015,51 @@ namespace SW2URDF.URDFExport
                     }
                 }
             }
-            //Calculate!
-            double[] axisParams;
-            double[] axisVector = new double[3];
-
-            bool selected =
-                ComponentModel.Extension.SelectByID2(axisName, "AXIS", 0, 0, 0, false, 0, null, 0);
-            if (selected)
-            {
-                Feature feat = ComponentModel.SelectionManager.GetSelectedObject6(1, 0);
-                RefAxis axis = (RefAxis)feat.GetSpecificFeature2();
-
-                // GetRefAxisParams returns {startX, startY, startZ, endX, endY, endZ}
-                axisParams = axis.GetRefAxisParams();
-                axisVector[0] = axisParams[0] - axisParams[3];
-                axisVector[1] = axisParams[1] - axisParams[4];
-                axisVector[2] = axisParams[2] - axisParams[5];
-
-                // Normalize and cleanup
-                axisVector = MathOps.PNorm(axisVector, 2);
-
-                // Transform to proper coordinates
-                axisVector = GlobalAxis(axisVector, ComponentTransform);
-            }
-
-            return axisVector;
+            if (!ComponentModel.Extension.SelectByID2(axisName, "AXIS", 0, 0, 0, false, 0, null, 0))
+                throw new InvalidOperationException("Cannot select reference axis " + axisStr);
+            Feature feature = ComponentModel.SelectionManager.GetSelectedObject6(1, 0);
+            var axis = (RefAxis)feature.GetSpecificFeature2();
+            return ReferenceDirection(axis.GetRefAxisParams(), ComponentTransform == null
+                ? DenseMatrix.CreateIdentity(4) : MathOps.GetTransformation(ComponentTransform), origin, axisStr);
         }
 
-        //This is called whenever the pull down menu is changed and the axis needs to be
-        // recalculated in reference to the coordinate system
-        public double[] LocalizeAxis(double[] Axis, string coordsys)
+        internal static double[] ReferenceDirection(double[] points, Matrix<double> assemblyFromPart,
+            double[] origin, string name)
         {
-            MathTransform coordsysTransform = GetCoordinateSystemTransform(coordsys);
-            return LocalizeAxis(Axis, coordsysTransform);
+            if (points == null || points.Length != 6)
+                throw new InvalidOperationException("Cannot read reference axis " + name);
+            // Retain the historical start-minus-end convention for user-selected axes.
+            var line = new DenseVector(new[] { points[0] - points[3], points[1] - points[4],
+                points[2] - points[5], 0.0 });
+            var direction = Axis.Normalize((assemblyFromPart * line).SubVector(0, 3).ToArray(), name);
+            if (origin != null)
+            {
+                var point = assemblyFromPart * new DenseVector(new[] { points[0], points[1], points[2], 1.0 });
+                var nearest = MathOps.ClosestPointOnLineToPoint(origin, direction, point.SubVector(0, 3).ToArray());
+                double distance = Math.Sqrt(MathOps.Distance2(nearest, origin));
+                const double toleranceMeters = 1e-5;
+                if (!(distance <= toleranceMeters))
+                    throw new InvalidOperationException($"Joint origin is {distance:G5} m off axis {name}. " +
+                        "Select a coordinate system on the axis (tolerance 0.01 mm).");
+            }
+            return direction;
         }
 
-        // This is called by the above method and the getRefAxis method
-        private static double[] LocalizeAxis(double[] Axis, MathTransform coordsysTransform)
+        public double[] LocalizeAxis(double[] axis, string coordsys)
         {
-            if (coordsysTransform != null)
-            {
-                Vector<double> vec = new DenseVector(new double[] { Axis[0], Axis[1], Axis[2], 0 });
-                Matrix<double> transform = MathOps.GetTransformation(coordsysTransform);
-                vec = transform.Inverse() * vec;
-                Axis[0] = vec[0]; Axis[1] = vec[1]; Axis[2] = vec[2];
-            }
-            return MathOps.Threshold(Axis, 0.00001);
+            return LocalizeAxis(axis, GetCoordinateSystemTransform(coordsys));
         }
 
-        private static double[] GlobalAxis(double[] axis, Matrix<double> transform)
+        private static double[] LocalizeAxis(double[] axis, MathTransform coordsysTransform)
         {
-            double[] transformedAxis = new double[axis.Length];
-            if (transform != null)
-            {
-                Vector<double> transformedVector = new DenseVector(new double[] { axis[0], axis[1], axis[2], 0 });
-                transformedVector = transform * transformedVector;
-                transformedAxis[0] = transformedVector[0];
-                transformedAxis[1] = transformedVector[1];
-                transformedAxis[2] = transformedVector[2];
-            }
-            return MathOps.Threshold(transformedAxis, 0.00001);
+            return LocalDirection(axis, MathOps.GetTransformation(coordsysTransform));
         }
 
-        private static double[] GlobalAxis(double[] axis, MathTransform coordsysTransform)
+        internal static double[] LocalDirection(double[] axis, Matrix<double> assemblyFromJoint)
         {
-            if (coordsysTransform != null)
-            {
-                Matrix<double> transform = MathOps.GetTransformation(coordsysTransform);
-                return GlobalAxis(axis, transform);
-            }
-            return axis;
+            var rotation = assemblyFromJoint.SubMatrix(0, 3, 0, 3);
+            var local = rotation.Transpose() * new DenseVector(axis);
+            return Axis.Normalize(local.ToArray(), "joint");
         }
 
         // Creates a list of all the features of this type.
@@ -1303,6 +1251,7 @@ namespace SW2URDF.URDFExport
                             Joint.Limit.Upper = swMate.MaximumVariation;
                             Joint.Limit.Lower = swMate.MinimumVariation;
                         }
+                        if (Joint.AxisReversed) Joint.Limit.ReverseDirection();
                         if (Joint.Type == "continuous")
                         {
                             Joint.Type = "revolute";

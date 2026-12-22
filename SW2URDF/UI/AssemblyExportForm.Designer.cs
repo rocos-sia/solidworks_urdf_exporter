@@ -1439,7 +1439,6 @@
             this.comboBoxAxis.Name = "comboBoxAxis";
             this.comboBoxAxis.Size = new System.Drawing.Size(468, 20);
             this.comboBoxAxis.TabIndex = 224;
-            this.comboBoxAxis.SelectedIndexChanged += new System.EventHandler(this.ComboBoxAxisSelectedIndexChanged);
             // 
             // comboBoxOrigin
             // 

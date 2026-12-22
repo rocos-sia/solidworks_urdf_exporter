@@ -65,6 +65,28 @@ namespace SW2URDF.URDF
         [DataMember]
         public string AxisName;
 
+        [DataMember(EmitDefaultValue = false)]
+        public bool AxisReversed;
+
+        internal bool RequiresAxis => Type == "continuous" || Type == "revolute" ||
+            Type == "prismatic" || Type == "planar";
+
+        internal void ReverseDirection(IEnumerable<Joint> joints)
+        {
+            var unit = URDF.Axis.Normalize(Axis.GetXYZ(), Name);
+            Axis.SetXYZ(System.Array.ConvertAll(unit, value => -value));
+            AxisReversed = !AxisReversed;
+            Limit.ReverseDirection();
+            Safety.ReverseDirection();
+            Calibration.ReverseDirection();
+            Mimic?.ReverseDirection(false);
+            foreach (var joint in joints)
+            {
+                if (joint.Mimic != null && joint.Mimic.JointName == Name)
+                    joint.Mimic.ReverseDirection(true);
+            }
+        }
+
         public Joint() : base("joint", false)
         {
             Origin = new Origin(false);
@@ -116,7 +138,7 @@ namespace SW2URDF.URDF
         public override bool AreRequiredFieldsSatisfied()
         {
             Limit.SetRequired((Type == "prismatic" || Type == "revolute"));
-            return base.AreRequiredFieldsSatisfied();
+            return (!RequiresAxis || Axis.IsValid) && base.AreRequiredFieldsSatisfied();
         }
 
         public override void AppendToCSVDictionary(List<string> context, OrderedDictionary dictionary)
@@ -142,6 +164,7 @@ namespace SW2URDF.URDF
             // These strings aren't kept as URDFAttribute objects and so they are tracked separately
             CoordinateSystemName = joint.CoordinateSystemName;
             AxisName = joint.AxisName;
+            AxisReversed = joint.AxisReversed;
         }
 
         public override void SetElementFromData(List<string> context, StringDictionary dictionary)
@@ -161,6 +184,7 @@ namespace SW2URDF.URDF
         {
             CoordinateSystemName = joint.CoordinateSystemName;
             AxisName = joint.AxisName;
+            AxisReversed = joint.AxisReversed;
             Type = joint.Type;
             Axis.SetElement(joint.Axis);
             Origin.SetElement(joint.Origin);

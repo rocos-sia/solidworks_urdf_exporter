@@ -1,4 +1,7 @@
 using SW2URDF.Utilities;
+using SW2URDF.URDF;
+using SW2URDF.URDFExport;
+using System.Xml;
 using System;
 using System.IO;
 using Xunit;
@@ -63,6 +66,111 @@ namespace SW2URDF.Test
                 stream.SetLength(90);
                 Assert.Throws<InvalidDataException>(() => BinaryStl.Localize(stream, null));
             }
+        }
+        [Theory]
+        [InlineData("continuous", 0.0)]
+        [InlineData("revolute", double.NaN)]
+        [InlineData("prismatic", double.PositiveInfinity)]
+        public void InvalidMotionCannotBeWritten(string type, double x)
+        {
+            var j = new Joint { Name = "bad", Type = type };
+            j.Limit.Lower = -1;
+            j.Limit.Upper = j.Limit.Effort = j.Limit.Velocity = 1;
+            j.Axis.SetXYZ(new[] { x, 0.0, 0.0 });
+            Assert.False(j.AreRequiredFieldsSatisfied());
+            using (var writer = XmlWriter.Create(new StringWriter()))
+                Assert.ThrowsAny<Exception>(() => j.WriteURDF(writer));
+        }
+
+        [Fact]
+        public void JointWriterNormalizesOnlyMotionAxes()
+        {
+            var j = new Joint { Name = "move", Type = "continuous" };
+            j.Axis.Z = -4;
+            var xml = new StringWriter();
+            using (var writer = XmlWriter.Create(xml)) j.WriteURDF(writer);
+            Assert.Contains("xyz=\"0 0 -1\"", xml.ToString());
+            j.Type = "fixed";
+            j.Axis.Z = 0;
+            Assert.True(j.AreRequiredFieldsSatisfied());
+        }
+
+        [Fact]
+        public void ReverseTwiceRestoresLimitsCalibrationAndMimic()
+        {
+            var j = new Joint { Name = "drive", Type = "revolute" };
+            j.Axis.Z = -1;
+            j.Limit.Lower = -0.25;
+            j.Limit.Upper = 1;
+            j.Safety.SoftLower = -0.2;
+            j.Safety.SoftUpper = 0.8;
+            j.Calibration.Rising = 0.4;
+            j.Mimic.JointName = "source";
+            j.Mimic.Offset = 0.1;
+            var follower = new Joint();
+            follower.Mimic.JointName = j.Name;
+            follower.Mimic.Multiplier = 2;
+            follower.Mimic.Offset = 0.2;
+            var all = new[] { j, follower };
+            j.ReverseDirection(all);
+            Assert.True(j.AxisReversed);
+            Assert.Equal(1, j.Axis.Z);
+            Assert.Equal(-1, j.Limit.Lower);
+            Assert.Equal(0.25, j.Limit.Upper);
+            Assert.Equal(-0.8, j.Safety.SoftLower);
+            Assert.Equal(-0.4, j.Calibration.Falling);
+            Assert.Equal(-1, j.Mimic.Multiplier);
+            Assert.Equal(-0.1, j.Mimic.Offset);
+            Assert.Equal(-2, follower.Mimic.Multiplier);
+            Assert.Equal(0.2, follower.Mimic.Offset);
+            j.ReverseDirection(all);
+            Assert.False(j.AxisReversed);
+            Assert.Equal(-0.25, j.Limit.Lower);
+            Assert.Equal(1, j.Limit.Upper);
+            Assert.Equal(2, follower.Mimic.Multiplier);
+        }
+
+        [Fact]
+        public void ReversalSurvivesSavedConfiguration()
+        {
+            var joint = new Joint { Name = "shaft", Type = "continuous" };
+            joint.Axis.X = 1;
+            joint.ReverseDirection(new[] { joint });
+            var serializer = new System.Runtime.Serialization.DataContractSerializer(typeof(Joint));
+            using (var stream = new MemoryStream())
+            {
+                serializer.WriteObject(stream, joint);
+                stream.Position = 0;
+                var saved = (Joint)serializer.ReadObject(stream);
+                Assert.True(saved.AxisReversed);
+                Assert.Equal(-1, saved.Axis.X);
+            }
+        }
+
+        [Theory]
+        [InlineData(-0.000009)]
+        [InlineData(-0.000011)]
+        public void DirectionDoesNotFlipAcrossOldThreshold(double x)
+        {
+            var frame = MathOps.GetTransformation(new[] { 1.0, 2, 3 }, new[] { 0.0, Math.PI / 2, 0 });
+            var axis = ExportHelper.ReferenceDirection(new[] { x, 0, 1, 0, 0, 0 }, frame,
+                new[] { 1.0, 2, 3 }, "shaft");
+            var local = ExportHelper.LocalDirection(axis, frame);
+            Assert.True(local[2] > 0.99999);
+            Assert.True(local[0] < 0);
+        }
+
+        [Fact]
+        public void PivotMayMoveAlongAxisButNotAwayFromIt()
+        {
+            var frame = MathOps.GetTransformation(new[] { 1.0, 2, 3 }, new[] { 0.0, 0, Math.PI / 2 });
+            var points = new[] { 1.0, 0, 0, 0, 0, 0 };
+            var direction = ExportHelper.ReferenceDirection(points, frame, new[] { 1.0, 5, 3 }, "shaft");
+            Assert.Equal(1, direction[1], 12);
+            Assert.Throws<InvalidOperationException>(() =>
+                ExportHelper.ReferenceDirection(points, frame, new[] { 1.01, 5, 3 }, "shaft"));
+            Assert.Throws<InvalidOperationException>(() =>
+                ExportHelper.ReferenceDirection(new double[6], frame, null, "shaft"));
         }
     }
 }

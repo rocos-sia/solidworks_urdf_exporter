@@ -25,6 +25,8 @@ namespace SW2URDF.URDF
             set => FallingAttribute.Value = value;
         }
 
+        internal void ReverseDirection() => URDFAttribute.ReverseBounds(RisingAttribute, FallingAttribute);
+
         public Calibration() : base("calibration", false)
         {
             RisingAttribute = new URDFAttribute("rising", false, null);

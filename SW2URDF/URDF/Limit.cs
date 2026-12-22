@@ -43,6 +43,8 @@ namespace SW2URDF.URDF
             set => VelocityAttribute.Value = value;
         }
 
+        internal void ReverseDirection() => URDFAttribute.ReverseBounds(LowerAttribute, UpperAttribute);
+
         public Limit() : base("limit", false)
         {
             EffortAttribute = new URDFAttribute("effort", true, null);
