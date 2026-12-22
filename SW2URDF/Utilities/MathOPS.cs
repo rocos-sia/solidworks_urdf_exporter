@@ -155,22 +155,25 @@ namespace SW2URDF.Utilities
 
         public static double[] GetRPY(Matrix<double> m)
         {
-            double roll, pitch, yaw;
-            if (Math.Abs(m[2, 0]) >= 1.0)
+            ValidateRotation(m);
+            double cosPitch = Math.Sqrt(m[0, 0] * m[0, 0] + m[1, 0] * m[1, 0]);
+            double pitch = Math.Atan2(-m[2, 0], cosPitch);
+            // At either pole only the combined roll/yaw is observable.
+            if (cosPitch < 1e-10)
             {
-                // Gimbal Lock
-                pitch = -Math.Asin(Math.Sign(m[2, 0]) * 1.0);
-                roll = Math.Atan2(-m[1, 2], m[1, 1]);
-                yaw = 0;
+                return new[] { Math.Atan2(-m[1, 2], m[1, 1]), pitch, 0.0 };
             }
-            else
-            {
-                pitch = -Math.Asin(m[2, 0]);
-                roll = Math.Atan2(m[2, 1], m[2, 2]);
-                yaw = Math.Atan2(m[1, 0], m[0, 0]);
-            }
+            return new[] { Math.Atan2(m[2, 1], m[2, 2]), pitch, Math.Atan2(m[1, 0], m[0, 0]) };
+        }
 
-            return new double[] { roll, pitch, yaw };
+        internal static void ValidateRotation(Matrix<double> transform)
+        {
+            var r = transform.SubMatrix(0, 3, 0, 3);
+            var residual = r.Transpose() * r - DenseMatrix.CreateIdentity(3);
+            if (!(residual.FrobeniusNorm() < 1e-7 && Math.Abs(r.Determinant() - 1) < 1e-7))
+            {
+                throw new ArgumentException("Expected a finite, right-handed orthonormal rotation.");
+            }
         }
 
         public static double[] GetRPY(MathTransform transform)
@@ -248,7 +251,12 @@ namespace SW2URDF.Utilities
             m[0, 3] = transform.ArrayData[9];
             m[1, 3] = transform.ArrayData[10];
             m[2, 3] = transform.ArrayData[11];
-            m[3, 3] = transform.ArrayData[12];
+            if (!(Math.Abs(transform.ArrayData[12] - 1.0) < 1e-9))
+            {
+                throw new ArgumentException("Scaled coordinate systems cannot be exported as rigid frames.");
+            }
+            m[3, 3] = 1;
+            ValidateRotation(m);
             return m;
         }
 

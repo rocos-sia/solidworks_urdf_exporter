@@ -166,36 +166,40 @@ namespace SW2URDF.URDFExport
             progressBar.UpdateProgress(count);
             progressBar.UpdateTitle("Building link: " + baseNode.Name);
             
-            Link baseLink = CreateLink(baseNode, 1);
+            Link baseLink;
+            try
+            {
+                baseLink = CreateLink(baseNode, 1);
+            }
+            catch (Exception exception)
+            {
+                logger.Error("Cannot build robot", exception);
+                MessageBox.Show(exception.Message, "URDF export");
+                return false;
+            }
+            finally
+            {
+                progressBar.End();
+            }
             if (baseLink == null || !string.IsNullOrWhiteSpace(ExportErrorWhy))
             {
                 MessageBox.Show(ExportErrorWhy);
                 logger.Warn(ExportErrorWhy);
-                progressBar.End();
                 return false;
             }
             URDFRobot.SetBaseLink(baseLink);
             baseNode.Link = baseLink;
-
-            progressBar.End();
             return true;
         }
 
         private Link CreateBaseLinkFromComponents(LinkNode node)
         {
-            // Build the link from the partdoc
-            Link link = CreateLinkFromComponents(null, node);
             if (node.Link.Joint.CoordinateSystemName == "Automatically Generate")
             {
                 CreateBaseRefOrigin(true);
                 node.Link.Joint.CoordinateSystemName = "Origin_global";
-                link.Joint.CoordinateSystemName = node.Link.Joint.CoordinateSystemName;
             }
-            else
-            {
-                link.Joint.CoordinateSystemName = node.Link.Joint.CoordinateSystemName;
-            }
-            return link;
+            return CreateLinkFromComponents(null, node);
         }
 
         //Method which builds an entire link and iterates through.
@@ -624,9 +628,9 @@ namespace SW2URDF.URDFExport
 
             // Get the array values and threshold them so small values are set to 0.
             Joint.Origin.SetXYZ(MathOps.GetXYZ(ChildJointOrigin));
-            Joint.Origin.SetXYZ(MathOps.Threshold(Joint.Origin.GetXYZ(), 0.00001));
+            Joint.Origin.SetXYZ(MathOps.Threshold(Joint.Origin.GetXYZ(), 1e-12));
             Joint.Origin.SetRPY(MathOps.GetRPY(ChildJointOrigin));
-            Joint.Origin.SetRPY(MathOps.Threshold(Joint.Origin.GetRPY(), 0.00001));
+            Joint.Origin.SetRPY(MathOps.Threshold(Joint.Origin.GetRPY(), 1e-12));
         }
 
         // Funny method I created that inserts a RefAxis and then finds the reference to it.
@@ -884,8 +888,8 @@ namespace SW2URDF.URDFExport
                         MoveOrigin(parent, child);
                     }
                 }
-                child.Joint.Origin.SetXYZ(MathOps.Threshold(child.Joint.Origin.GetXYZ(), 0.00001));
-                child.Joint.Origin.SetRPY(MathOps.Threshold(child.Joint.Origin.GetRPY(), 0.00001));
+                child.Joint.Origin.SetXYZ(MathOps.Threshold(child.Joint.Origin.GetXYZ(), 1e-12));
+                child.Joint.Origin.SetRPY(MathOps.Threshold(child.Joint.Origin.GetRPY(), 1e-12));
                 UnsuppressLimitMates(limitMates);
                 if (limitMates.Count > 0 && ComputeJointLimits)
                 {

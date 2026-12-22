@@ -52,6 +52,9 @@ namespace SW2URDF.URDFExport
 
         [XmlIgnore]
         private bool mBinary;
+        private string savedExportFrame;
+        private const int FramePreference = (int)swUserPreferenceStringValue_e.swFileSaveAsCoordinateSystem;
+        private const int FrameOption = (int)swUserPreferenceOption_e.swDetailingNoOptionSpecified;
 
         private bool mshowInfo;
         private bool mSTLPreview;
@@ -425,43 +428,44 @@ namespace SW2URDF.URDFExport
             CommonSwOperations.HideComponents(ActiveSWModel, link.SWComponents);
         }
 
-        private bool SaveSTL(Link link, string windowsMeshFilename)
+        private void SaveSTL(Link link, string windowsMeshFilename)
         {
-            int errors = 0;
-            int warnings = 0;
-
-            string coordsysName = link.Joint.CoordinateSystemName;
-
-            logger.Info(link.Name + ": Exporting STL with coordinate frame " + coordsysName);
-
-            Dictionary<string, string> names = GetComponentRefGeoNames(coordsysName);
-            ModelDoc2 ActiveDoc = ActiveSWModel;
-
-            logger.Info(link.Name + ": Reference geometry name " + names["component"]);
-
+            string frame = link.Joint.CoordinateSystemName;
+            var names = GetComponentRefGeoNames(frame);
+            // A component feature name is ambiguous in the assembly document.
+            // For those frames export in assembly coordinates and localize exactly once.
+            bool embedded = names["component"].Length != 0;
+            string outputFrame = embedded ? "" : names["geo"];
+            var localFromAssembly = embedded
+                ? MathOps.GetTransformation(GetCoordinateSystemTransform(frame)).Inverse() : null;
+            logger.Info(link.Name + ": Exporting STL with coordinate frame " + frame);
             CommonSwOperations.ShowComponents(ActiveSWModel, link.SWComponents);
-
-            int saveOptions = (int)swSaveAsOptions_e.swSaveAsOptions_Silent |
-                (int)swSaveAsOptions_e.swSaveAsOptions_Copy;
-            SetLinkSpecificSTLPreferences(names["geo"], link.STLQualityFine, ActiveDoc);
-
-            logger.Info("Saving STL to " + windowsMeshFilename);
-            ActiveDoc.Extension.SaveAs(windowsMeshFilename,
-                (int)swSaveAsVersion_e.swSaveAsCurrentVersion, saveOptions, null, ref errors, ref warnings);
-            if (errors + warnings != 0)
+            try
             {
-                logger.Warn("Exporting STL for link " + link.Name + " failed with error " + errors + 
-                    " or warnings " + warnings);
+                ActiveSWModel.ClearSelection2(true);
+                SetLinkSpecificSTLPreferences(outputFrame, link.STLQualityFine, ActiveSWModel);
+                var extension = ActiveSWModel.Extension;
+                if ((extension.GetUserPreferenceString(FramePreference, FrameOption) ?? "") != outputFrame)
+                {
+                    throw new InvalidOperationException("Cannot select STL output frame for " + frame);
+                }
+                int errors = 0, warnings = 0;
+                int options = (int)swSaveAsOptions_e.swSaveAsOptions_Silent | (int)swSaveAsOptions_e.swSaveAsOptions_Copy;
+                if (!extension.SaveAs(windowsMeshFilename, (int)swSaveAsVersion_e.swSaveAsCurrentVersion,
+                    options, null, ref errors, ref warnings) || errors != 0)
+                {
+                    throw new IOException($"Failed to save STL for {link.Name} (errors {errors}, warnings {warnings}).");
+                }
+                if (warnings != 0) logger.Warn($"STL warnings for {link.Name}: {warnings}");
+                using (var file = File.Open(windowsMeshFilename, FileMode.Open, FileAccess.ReadWrite))
+                {
+                    BinaryStl.Localize(file, localFromAssembly);
+                }
             }
-            CommonSwOperations.HideComponents(ActiveSWModel, link.SWComponents);
-
-            bool success = CorrectSTLMesh(windowsMeshFilename);
-            if (!success)
+            finally
             {
-                logger.Warn("There was an issue exporting the STL for " + link.Name + ". It " +
-                    "may not be readable by CAD programs that aren't SolidWorks");
+                CommonSwOperations.HideComponents(ActiveSWModel, link.SWComponents);
             }
-            return success;
         }
 
         public void ExportLink(bool zIsUp)
@@ -566,6 +570,7 @@ namespace SW2URDF.URDFExport
         private void SaveUserPreferences()
         {
             logger.Info("Saving users preferences");
+            savedExportFrame = ActiveSWModel.Extension.GetUserPreferenceString(FramePreference, FrameOption);
             mBinary = iSwApp.GetUserPreferenceToggle((int)swUserPreferenceToggle_e.swSTLBinaryFormat);
             mTranslateToPositive = iSwApp.GetUserPreferenceToggle((int)swUserPreferenceToggle_e.swSTLDontTranslateToPositive);
             mSTLUnits = iSwApp.GetUserPreferenceIntegerValue((int)swUserPreferenceIntegerValue_e.swExportStlUnits);
@@ -594,6 +599,7 @@ namespace SW2URDF.URDFExport
         private void ResetUserPreferences()
         {
             logger.Info("Returning STL preferences to user preferences");
+            ActiveSWModel.Extension.SetUserPreferenceString(FramePreference, FrameOption, savedExportFrame ?? "");
             iSwApp.SetUserPreferenceToggle((int)swUserPreferenceToggle_e.swSTLBinaryFormat, mBinary);
             iSwApp.SetUserPreferenceToggle((int)swUserPreferenceToggle_e.swSTLDontTranslateToPositive, mTranslateToPositive);
             iSwApp.SetUserPreferenceIntegerValue((int)swUserPreferenceIntegerValue_e.swExportStlUnits, mSTLUnits);
