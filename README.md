@@ -24,6 +24,12 @@ Version 1.7.0 was tested on **SolidWorks 2025 SP0.0** with the three assembly ex
 
 The assembly exporter creates a package with URDF and CSV files in `urdf/`, geometry in `meshes/`, ROS 1 launch files, configuration and an export log. Open the model at zero pose, then move one joint at a time through a small positive displacement. Check the direction against your CAD and controller conventions.
 
+### Align an offset pivot (1.7.1 candidate)
+
+Enable joint kinematics recomputation before preview. If a revolute or continuous joint is more than 0.01 mm off its selected axis, **URDF joint alignment** shows the joint, frame, axis and distance. Confirm **Yes** only if the selected axis is the intended mechanical pivot. **No** stops the export before any proposed corrections are applied. Version 1.7.0 stops on this condition without offering alignment.
+
+The preview, URDF and CSV use the nearest point on the axis. The exporter compensates the visual, collision and center-of-mass origins and each direct child joint, preserving the zero pose. CAD references stay in place and the saved assembly configuration uses the original frames. Recompute kinematics on subsequent exports to apply the correction again. Export fresh STL files with the URDF.
+
 ## Troubleshooting
 
 | Symptom | What to check |
@@ -31,7 +37,7 @@ The assembly exporter creates a package with URDF and CSV files in `urdf/`, geom
 | A link is already upside down at zero pose | Inspect the first incorrect parent-to-joint transform. Recompute old RPY values, especially near pitch ±90°. |
 | The frame is correct but the mesh is displaced | Regenerate the mesh. Check the component instance and its coordinate system. |
 | A positive angle moves the joint backwards | Compare axes in a common frame. Use **Reverse axis** and check the updated limits and mimic relationships. |
-| A link swings around an offset pivot | Move the reference origin onto the intended rotation axis in SolidWorks. |
+| A link swings around an offset pivot | Verify the reference axis. Move the reference origin onto it in SolidWorks or use the alignment prompt when available. |
 | A reference cannot be resolved | Check suppression, configuration, component path and renamed features. Reselect the reference before exporting. |
 | The export command is missing | Verify the add-in is enabled and a part or assembly is active. Check `%HOMEDRIVE%%HOMEPATH%\sw2urdf_logs\sw2urdf.log`. |
 

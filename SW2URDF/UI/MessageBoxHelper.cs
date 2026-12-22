@@ -12,6 +12,8 @@ namespace SW2URDF.UI
 
         public MessageBoxResult Show(string message, string caption, MessageBoxButton buttons)
         {
+            if (buttons == MessageBoxButton.YesNo)
+                return MessageBox.Show(message, caption, buttons, MessageBoxImage.Warning, MessageBoxResult.No);
             return MessageBox.Show(message, caption, buttons);
         }
     }

@@ -41,14 +41,14 @@ namespace SW2URDF.UI
             FillBlank(linkBoxes);
             if (!Link.isFixedFrame)
             {
-                //G5: Maximum decimal places to use (not counting exponential notation) is 5
+                // Preserve small pivot offsets when the editor writes these fields back.
                 Link.Visual.Origin.FillBoxes(textBoxVisualOriginX,
                                              textBoxVisualOriginY,
                                              textBoxVisualOriginZ,
                                              textBoxVisualOriginRoll,
                                              textBoxVisualOriginPitch,
                                              textBoxVisualOriginYaw,
-                                             "G5");
+                                             "G17");
 
                 Link.Inertial.Origin.FillBoxes(textBoxInertialOriginX,
                                                textBoxInertialOriginY,
@@ -56,7 +56,7 @@ namespace SW2URDF.UI
                                                textBoxInertialOriginRoll,
                                                textBoxInertialOriginPitch,
                                                textBoxInertialOriginYaw,
-                                               "G5");
+                                               "G17");
 
                 Link.Inertial.Mass.FillBoxes(textBoxMass, "G5");
 
@@ -440,7 +440,8 @@ namespace SW2URDF.UI
         public void SaveConfigTree(ModelDoc2 model, LinkNode BaseNode, bool warnUser)
         {
             CommonSwOperations.RetrieveSWComponentPIDs(model, BaseNode);
-            ConfigurationSerialization.SaveConfigTreeXML(swApp, model, BaseNode, warnUser);
+            Exporter.Pivots.SaveInReferenceFrames(() =>
+                ConfigurationSerialization.SaveConfigTreeXML(swApp, model, BaseNode, warnUser));
         }
 
         public void ChangeAllNodeFont(LinkNode node, Font font)

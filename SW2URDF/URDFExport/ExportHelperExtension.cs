@@ -36,6 +36,7 @@ namespace SW2URDF.URDFExport
     public partial class ExportHelper
     {
         private string referenceSketchName;
+        internal readonly PivotCorrections Pivots = new PivotCorrections();
 
         #region SW to Robot and link methods
 
@@ -156,6 +157,7 @@ namespace SW2URDF.URDFExport
         // The one used by the Assembly Exporter
         public bool CreateRobotFromTreeView(LinkNode baseNode)
         {
+            Pivots.Reset();
             URDFRobot = new Robot();
 
             progressBar.Start(0, CommonSwOperations.GetCount(baseNode.Nodes) + 1, "Building links");
@@ -168,9 +170,16 @@ namespace SW2URDF.URDFExport
             try
             {
                 baseLink = CreateLink(baseNode, 1);
+                if (!Pivots.ConfirmAndApply(URDFPackage.MessageBox))
+                {
+                    logger.Info("Export canceled at joint alignment");
+                    Pivots.Reset();
+                    return false;
+                }
             }
             catch (Exception exception)
             {
+                Pivots.Reset();
                 logger.Error("Cannot build robot", exception);
                 URDFPackage.MessageBox.Show("URDF export: " + exception.Message);
                 return false;
@@ -828,8 +837,9 @@ namespace SW2URDF.URDFExport
             joint.Origin.SetRPY(MathOps.GetRPY(transform));
             if (joint.RequiresAxis)
             {
-                joint.Axis.SetXYZ(GetRefAxis(joint.AxisName,
-                    joint.Type == "revolute" || joint.Type == "continuous" ? joint.Origin.GetXYZ() : null));
+                bool rotational = joint.Type == "revolute" || joint.Type == "continuous";
+                joint.Axis.SetXYZ(GetRefAxis(joint.AxisName, rotational ? joint.Origin.GetXYZ() : null,
+                    offset => Pivots.Record(child, MathOps.GetTransformation(transform), offset)));
             }
         }
 
@@ -907,17 +917,17 @@ namespace SW2URDF.URDFExport
 
         public double[] EstimateAxis(string axisName) => GetRefAxis(axisName, null);
 
-        private double[] GetRefAxis(string axisStr, double[] origin)
+        private double[] GetRefAxis(string axisStr, double[] origin, Action<double[]> recordOffset = null)
         {
             Feature feature = ResolveReference(axisStr, "RefAxis", out MathTransform placement);
             if (!(feature.GetSpecificFeature2() is RefAxis axis))
                 throw new InvalidOperationException("Cannot resolve reference axis " + axisStr);
             return ReferenceDirection(axis.GetRefAxisParams(), placement == null
-                ? DenseMatrix.CreateIdentity(4) : MathOps.GetTransformation(placement), origin, axisStr);
+                ? DenseMatrix.CreateIdentity(4) : MathOps.GetTransformation(placement), origin, axisStr, recordOffset);
         }
 
         internal static double[] ReferenceDirection(double[] points, Matrix<double> assemblyFromPart,
-            double[] origin, string name)
+            double[] origin, string name, Action<double[]> recordOffset = null)
         {
             if (points == null || points.Length != 6)
                 throw new InvalidOperationException("Cannot read reference axis " + name);
@@ -931,9 +941,15 @@ namespace SW2URDF.URDFExport
                 var nearest = MathOps.ClosestPointOnLineToPoint(origin, direction, point.SubVector(0, 3).ToArray());
                 double distance = Math.Sqrt(MathOps.Distance2(nearest, origin));
                 const double toleranceMeters = 1e-5;
-                if (!(distance <= toleranceMeters))
-                    throw new InvalidOperationException($"Joint origin is {distance:G5} m off axis {name}. " +
-                        "Select a coordinate system on the axis (tolerance 0.01 mm).");
+                if (double.IsNaN(distance) || double.IsInfinity(distance))
+                    throw new InvalidOperationException("Invalid pivot or reference axis " + name);
+                if (distance > toleranceMeters)
+                {
+                    if (recordOffset == null)
+                        throw new InvalidOperationException($"Joint origin is {distance:G5} m off axis {name}. " +
+                            "Select a coordinate system on the axis (tolerance 0.01 mm).");
+                    recordOffset(nearest.Zip(origin, (a, b) => a - b).ToArray());
+                }
             }
             return direction;
         }
