@@ -1,55 +1,70 @@
 # SolidWorks to URDF Exporter
 
-Authored and maintained by [Stephen Brawner](brawner@gmail.com). Past supporters include [PickNik Consulting](https://picknik.ai), Verb Surgical, Open Robotics, and Willow Garage. 
+SW2URDF is a Windows add-in that exports SolidWorks parts and assemblies as robot descriptions for ROS. The [rocos-sia fork](https://github.com/rocos-sia/solidworks_urdf_exporter) focuses on joint direction, coordinate frames and mesh alignment in SolidWorks 2025.
 
-## Latest Release
+**[Download sw2urdfSetup.exe for Windows x64](https://github.com/rocos-sia/solidworks_urdf_exporter/releases/download/1.7.0/sw2urdfSetup.exe)** · [1.7.0 release notes](https://github.com/rocos-sia/solidworks_urdf_exporter/releases/tag/1.7.0) · [Examples](examples/)
 
-**SolidWorks 2021**
+## Install or upgrade
 
-https://github.com/ros/solidworks_urdf_exporter/releases/tag/1.6.1
+Version 1.7.0 was tested on **SolidWorks 2025 SP0.0** with the three assembly examples below. Other SolidWorks versions have not been verified for this release. Earlier releases for older versions are available from [upstream](https://github.com/ros/solidworks_urdf_exporter/releases).
 
-**SolidWorks 2020**
+1. Save your work and close SolidWorks. Download the installer from this fork's release page. The installer is unsigned. You can compare its SHA-256 with the value in the release notes using `Get-FileHash .\sw2urdfSetup.exe`.
+2. Run `sw2urdfSetup.exe` with administrator privileges. Keep the default installation folder so the menu icons can be found. The installer uses the same add-in identifier as the upstream version.
+3. Start SolidWorks and enable **SW2URDF** under **Tools → Add-Ins**. Open a saved part or assembly and select **Tools → Export as URDF**.
 
-https://github.com/ros/solidworks_urdf_exporter/releases/tag/1.6.0
+**Upgrading an existing robot?** Recompute joint kinematics and export URDF and meshes together to a fresh folder. An older CSV can carry incorrect roll angles, and an older STL may still use assembly coordinates.
 
-**SolidWorks 2019 on 2018 SP 5**
+## Export an assembly
 
-https://github.com/ros/solidworks_urdf_exporter/releases/tag/1.5.1
+1. Start with a copy of your model. The exporter can create reference geometry and save the link tree in the assembly. Resolve lightweight components and rebuild the model.
+2. Assign components to the base and each child link. Choose the base frame and give links and joints unique names.
+3. Choose the joint type, coordinate system and reference axis. For a revolute or continuous joint, place the frame origin on the axis within **0.01 mm**. If automatic detection cannot identify one free motion, specify all three fields explicitly.
+4. Select **Preview and Export...** and check the origins, signed axes and limits. Use **Reverse axis** to change the positive direction. To replace a reference frame or axis, return to the initial setup and recompute the tree.
+5. Select **Next**, review mass, inertia and visual properties, then choose **Export URDF and Meshes...** and STL. Use a ROS package name such as `arm_description`.
 
-## SolidWorks Version Requirements
+The assembly exporter creates a package with URDF and CSV files in `urdf/`, geometry in `meshes/`, ROS 1 launch files, configuration and an export log. Open the model at zero pose, then move one joint at a time through a small positive displacement. Check the direction against your CAD and controller conventions.
 
-1. The minimum required version of SolidWorks for use with this add-in is 2018 Service Pack 5. SolidWorks 2017 or earlier may work. See [this issue](https://github.com/ros/solidworks_urdf_exporter/issues/73).
+## Troubleshooting
 
-## Usage
+| Symptom | What to check |
+| --- | --- |
+| A link is already upside down at zero pose | Inspect the first incorrect parent-to-joint transform. Recompute old RPY values, especially near pitch ±90°. |
+| The frame is correct but the mesh is displaced | Regenerate the mesh. Check the component instance and its coordinate system. |
+| A positive angle moves the joint backwards | Compare axes in a common frame. Use **Reverse axis** and check the updated limits and mimic relationships. |
+| A link swings around an offset pivot | Move the reference origin onto the intended rotation axis in SolidWorks. |
+| A reference cannot be resolved | Check suppression, configuration, component path and renamed features. Reselect the reference before exporting. |
+| The export command is missing | Verify the add-in is enabled and a part or assembly is active. Check `%HOMEDRIVE%%HOMEPATH%\sw2urdf_logs\sw2urdf.log`. |
 
-See the [ROS Wiki](http://wiki.ros.org/sw_urdf_exporter) and associated [tutorials](http://wiki.ros.org/sw_urdf_exporter/Tutorials).
+A joint axis is expressed in the **joint frame**. In [4_WHEELER](examples/4_WHEELER/), the left and right wheels have opposite local X signs. All four axes point in the same direction when expressed in the base frame.
 
-## Development
+### Optional color mesh conversion
 
-1. Install Visual Studio 2017
-1. Install .NET desktop development
-    1. From Visual Studio: `Tools > Get Tools and Features...`
-    1. Check `.NET desktop development` package
-    1. Select `Modify`
-1. Install the [SolidWorks API tools](https://help.solidworks.com/2019/english/api/sldworksapiprogguide/GettingStarted/SolidWorks_API_Getting_Started_Overview.htm)
-1. Launch Visual Studio with admin privileges. Right click and select `Run as Administrator`
-1. Open `sw2urdf/SW2URDF.sln`  
-1. Enable Debugging
-    1. Right click `SW2URDF` in the Solution Explorer
-    1. Click the `Debug` Tab
-    1. Ensure `Configuration:` is set to `Debug`
-    1. Ensure `Start external program:` is pointing to the SolidWorks executable. For example `C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\SLDWORKS.exe`
-
-## Converting mesh format from 3dxml to dae
-
-Executing the following command will convert the format of the exported mesh from 3DXML to DAE, and rewrite the URDF, allowing you to display colored meshes in visualization tools like RViz:
+For the 3DXML export path, the upstream workflow uses `scikit-robot` to convert meshes to DAE and rewrite the URDF. The 2025 regression tests cover STL.
 
 ```bash
-pip3 install scikit-robot -U
-convert-urdf-mesh <URDF_PATH> --output <OUTPUT_URDF_PATH>
+python -m pip install -U scikit-robot
+convert-urdf-mesh input.urdf --output output.urdf
 ```
 
-### Trouble Shooting
+## Build and test
 
-1. `AxImp.exe` error - Check the installation of the .Net Tools. If there is no error, install the Windows 10 SDK.
-1. `Resourse.resx` error - Check if `sw2urdf/SW2URDF/Resources.resx` exists and is empty. If empty, delete this file then right click the `SW2URDF` in the Solution Explorer and select `Properties`. Navigate to the Resources tab and click the button to create a new file.
+Use Visual Studio 2022 with .NET desktop development, the .NET Framework 4.5.2 reference assemblies, and the SolidWorks API assemblies. Open a Developer PowerShell at the repository root.
+
+```powershell
+msbuild SW2URDF.sln -t:Restore -p:RestorePackagesConfig=true -p:Configuration=Debug -p:Platform=x64
+msbuild SW2URDF.sln -t:Build -p:Configuration=Debug -p:Platform=x64 -p:RegisterForComInterop=false '-p:PostBuildEvent='
+```
+
+For a custom SolidWorks installation, pass `"-p:SolidWorksDir=D:\SOLIDWORKS"` to MSBuild with the actual directory containing the interop DLLs. The flags above disable the two registration steps for local development.
+
+See [focused test instructions](docs/solidworks-2025-testing.md) and [repository guidance](AGENTS.md). Only run the live tests in an empty SolidWorks session. Some legacy tests close every open document.
+
+| Regression model | What it checks |
+| --- | --- |
+| [3_DOF_ARM](examples/3_DOF_ARM/) | Three serial joint transforms and signed axes |
+| [4_WHEELER](examples/4_WHEELER/) | Four wheel joints with mirrored local frames |
+| [ORIGINAL_3_DOF_ARM](examples/ORIGINAL_3_DOF_ARM/) | Multiple instances, a singular pitch and mesh bounds reconstructed in assembly coordinates |
+
+## Credits and license
+
+Based on [ros/solidworks_urdf_exporter](https://github.com/ros/solidworks_urdf_exporter), originally authored by Stephen Brawner. Past supporters include PickNik Consulting, Verb Surgical, Open Robotics and Willow Garage. See the [MIT license](LICENSE) and the original [ROS tutorials](https://wiki.ros.org/sw_urdf_exporter/Tutorials).

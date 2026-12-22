@@ -13,7 +13,7 @@ namespace SW2URDF.Versioning
 
         public static string GetBuildVersion()
         {
-            // Getting AssemblyVersion which is auto incremented for each build. See the AssemblyInfo.cs
+            // AssemblyVersion is the numeric release version from AssemblyInfo.cs.
             return typeof(Logger).Assembly.GetName().Version.ToString();
         }
     }
